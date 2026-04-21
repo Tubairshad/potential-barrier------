@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Quantum Tuba's Tunneling Lab</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #0b0c10; color: #c5c6c7; display: flex; flex-direction: column; align-items: center; margin: 0; padding: 20px; }
+        canvas { background-color: #1a1a2e; border: 3px solid #16213e; border-radius: 12px; box-shadow: 0 0 30px rgba(102, 252, 241, 0.15); margin-bottom: 10px; cursor: crosshair; }
+        .control-panel { display: flex; gap: 20px; background: #16213e; padding: 15px; border-radius: 8px; width: 1000px; box-sizing: border-box; justify-content: space-between; position: relative; }
+        .sliders-group { flex: 1.5; display: flex; flex-direction: column; gap: 10px; }
+        .hud-top { position: absolute; top: 10px; width: 1000px; display: flex; justify-content: space-between; pointer-events: none; }
+        .prob-box { font-size: 20px; font-weight: bold; background: rgba(0,0,0,0.5); padding: 5px 10px; border-radius: 5px; color: #fff; }
+        .r-val { color: #f39c12; } .t-val { color: #2ecc71; }
+        .insight-box { flex: 2; background: #0b0c10; padding: 20px; border-radius: 8px; border-left: 5px solid #00FFFF; font-size: 15px; line-height: 1.6; color: #fff; overflow-y: auto; max-height: 150px;}
+        input[type=range] { width: 100%; cursor: pointer; accent-color: #00FFFF; }
+        button { padding: 10px 15px; background-color: #00FFFF; color: #000; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; font-weight: bold; text-transform: uppercase; transition: 0.2s;}
+        button:hover { background-color: #45a29e; color: #fff; transform: scale(1.05); }
+        .label-group { font-size: 13px; color: #aaa; }
+    </style>
+</head>
+<body>
+
+    <h2 style="color: #fff; letter-spacing: 3px; font-weight: 300; margin-bottom: 5px;">Unified Quantum Lab: Barrier Tunneling</h2>
+    
+    <div class="control-panel" style="background: none; border: none; padding: 0;">
+        <div class="hud-top">
+            <div class="prob-box">Reflection Prob (R): <span id="rVal" class="r-val">97.6%</span></div>
+            <div class="prob-box">Transmission Prob (T): <span id="tVal" class="t-val">2.4%</span></div>
+        </div>
+    </div>
+    <canvas id="simCanvas" width="1000" height="450"></canvas>
+
+    <div class="control-panel">
+        <div class="sliders-group">
+            <div class="label-group">
+                <label>Energy (E): <span id="eVal" style="color:#00FFFF; font-weight:bold;">0.50</span> eV</label>
+                <input type="range" id="energy" min="10" max="180" value="50">
+            </div>
+            <div class="label-group">
+                <label>Barrier Height (V₀): <span id="vVal" style="color:#e94560; font-weight:bold;">1.00</span> eV</label>
+                <input type="range" id="v0" min="20" max="250" value="100">
+            </div>
+            <div class="label-group">
+                <label>Barrier Width (a): <span id="wVal" style="color:#fff; font-weight:bold;">0.6</span> nm</label>
+                <input type="range" id="width" min="10" max="150" value="60">
+            </div>
+            <button onclick="fireParticle()">Fire Packet</button>
+        </div>
+        
+        <div class="insight-box">
+            <h4 style="margin-top: 0; color: #00FFFF;">Live Quantum Dynamics</h4>
+            <div id="insightText">Watch the single packet flow. Grab and drag any dotted or colored line on the graph with your cursor to change the physics.</div>
+        </div>
+    </div>
+
+<script>
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    // Physical Variables - Scaled (eV and nm)
+    let E_val = 0.50, V0_val = 1.00, L_val = 0.6; 
+    
+    // Animation/State Variables
+    let time = 0;
+    let T_prob = 0, R_prob = 1;
+    let isPacketRunning = false;
+    let simulationTime = 0;
+    
+    // Interaction Variables
+    let dragging = null; 
+    let hoverState = null;
+
+    function calculateProbabilities() {
+        if (E_val < V0_val) {
+            // Quantum Tunneling Region
+            let kappa = Math.sqrt(V0_val - E_val); 
+            let sinhTerm = Math.sinh(kappa * L_val);
+            T_prob = 1 / (1 + (Math.pow(V0_val, 2) * Math.pow(sinhTerm, 2)) / (4 * E_val * (V0_val - E_val)));
+            R_prob = 1 - T_prob;
+        } else if (E_val > V0_val) {
+            // Classic Above-Barrier Scattering
+            let k_prime = Math.sqrt(E_val - V0_val);
+            let sinTerm = Math.sin(k_prime * L_val);
+            T_prob = 1 / (1 + (Math.pow(V0_val, 2) * Math.pow(sinTerm, 2)) / (4 * E_val * (E_val - V0_val)));
+            R_prob = 1 - T_prob;
+        } else {
+            T_prob = 0; R_prob = 1; 
+        }
+        
+        document.getElementById('tVal').innerText = (T_prob * 100).toFixed(1) + "%";
+        document.getElementById('rVal').innerText = (R_prob * 100).toFixed(1) + "%";
+        updateInsight();
+    }
+
+    function updateInsight() {
+        let insight = document.getElementById('insightText');
+        if (E_val < V0_val) {
+            insight.innerHTML = `<strong>T < ${ (T_prob * 100).toFixed(1) }%</strong> when <strong>E < V₀</strong> (the Tunneling case). Classically, the barrier is a solid wall. But in Region II, the wave function transitions to a <strong>real exponential decay function</strong>. This bleeding isn't an oscillation; it's probability surviving where it shouldn't. As it survives to hit Region III, the small remnant becomes a moving wave again, with much smaller amplitude.`;
+        } else {
+            insight.innerHTML = `<strong>R < ${ (R_prob * 100).toFixed(1) }%</strong> when <strong>E > V₀</strong>. The particle has more than enough energy to pass over. However, quantum mechanics predicts that the *sudden change in potential* at the boundaries causes reflection! It's like a water wave hitting a drop-off; most goes over, but some splashes back. Notice that the wave's frequency (or momentum) changes inside Region II.`;
+        }
+    }
+
+    function syncUI() {
+        // Sliders (0-100 range) vs actual physics values
+        document.getElementById('energy').value = E_val * 100;
+        document.getElementById('eVal').innerText = E_val.toFixed(2);
+        document.getElementById('v0').value = V0_val * 100;
+        document.getElementById('vVal').innerText = V0_val.toFixed(2);
+        document.getElementById('width').value = L_val * 100;
+        document.getElementById('wVal').innerText = L_val.toFixed(1);
+        calculateProbabilities();
+    }
+
+    // Attach HTML sliders to update actual values
+    ['energy', 'v0', 'width'].forEach(id => {
+        document.getElementById(id).addEventListener('input', (e) => {
+            if (id === 'energy') E_val = parseFloat(e.target.value) / 100;
+            if (id === 'v0') V0_val = parseFloat(e.target.value) / 100;
+            if (id === 'width') L_val = parseFloat(e.target.value) / 100;
+            syncUI();
+            if (!isPacketRunning) simulationTime = 0; // stop the old packet
+        });
+    });
+
+    function fireParticle() {
+        simulationTime = 0; // restarts packet
+        isPacketRunning = true;
+    }
+
+    // --- CANVAS MOUSE INTERACTION ---
+    canvas.addEventListener('mousemove', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const mouseY = e.clientY - rect.top;
+        
+        let bStart = 400 - (L_val * 100);
+        let bEnd = 400 + (L_val * 100);
+        let eY = 400 - (E_val * 200);
+        let vY = 400 - (V0_val * 200);
+
+        // Handle Dragging actual physics
+        if (dragging === 'energy') { E_val = Math.max(0.1, Math.min(1.8, (400 - mouseY) / 200)); syncUI(); return; }
+        if (dragging === 'height') { V0_val = Math.max(0.2, Math.min(2.0, (400 - mouseY) / 200)); syncUI(); return; }
+        if (dragging === 'width_right') { L_val = Math.max(0.1, Math.min(2.0, (mouseX - 400) / 100)); syncUI(); return; }
+        if (dragging === 'width_left') { L_val = Math.max(0.1, Math.min(2.0, (400 - mouseX) / 100)); syncUI(); return; }
+
+        // Determine Hover State for Cursor Changes
+        hoverState = null;
+        canvas.style.cursor = 'crosshair';
+        if (Math.abs(mouseY - eY) < 10) { hoverState = 'energy'; canvas.style.cursor = 'ns-resize'; }
+        else if (Math.abs(mouseY - vY) < 10 && mouseX > bStart && mouseX < bEnd) { hoverState = 'height'; canvas.style.cursor = 'ns-resize'; }
+        else if (Math.abs(mouseX - bEnd) < 10 && mouseY > vY && mouseY < 400) { hoverState = 'width_right'; canvas.style.cursor = 'ew-resize'; }
+        else if (Math.abs(mouseX - bStart) < 10 && mouseY > vY && mouseY < 400) { hoverState = 'width_left'; canvas.style.cursor = 'ew-resize'; }
+    });
+
+    canvas.addEventListener('mousedown', () => { if (hoverState) dragging = hoverState; });
+    canvas.addEventListener('mouseup', () => { dragging = null; });
+    canvas.addEventListener('mouseleave', () => { dragging = null; });
+
+    // --- THE UNIFIED QUANTUM VISUAL ENGINE ---
+    
+    function drawUnifiedPacket(simulationT) {
+        ctx.beginPath();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#00FFFF"; // Bright Cyan for Wave Function
+
+        // Glowing Probability Density Envelope (|\psi|^2)
+        ctx.lineWidth = 1;
+        ctx.fillStyle = "rgba(102, 252, 241, 0.1)"; // Neon Purple glow
+        ctx.beginPath();
+
+        const packetSpread = 40; // visual width of packet
+        let bStart = 400 - (L_val * 100);
+        let bEnd = 400 + (L_val * 100);
+        let kappa_scaled = Math.sqrt(V0_val - E_val) * 1.5; 
+
+        for (let x = 0; x < canvas.width; x++) {
+            let centerPos = 200 + simulationT; // Packet travels 1.5 units per frame
+            let amplitudeEnvelope = Math.exp(-Math.pow(x - centerPos, 2) / (2 * Math.pow(packetSpread, 2)));
+            let oscillationVal = 1; 
+
+            if (E_val < V0_val) {
+                // QUANTUM TUNNELING REGIME (E < V0)
+                if (x < bStart) {
+                    // Region I: Incoming + interference
+                    oscillationVal = Math.cos(0.5 * x - simulationT * 0.1); // Simple oscillation
+                } else if (x >= bStart && x <= bEnd) {
+                    // Region II: Real exponential decay connecting the logic
+                    let depth = (x - bStart) / (bEnd - bStart);
+                    amplitudeEnvelope = Math.exp(-kappa_scaled * depth * (bEnd - bStart) / 100); // Decaying envelope logic
+                    oscillationVal = 1; // Pure decay, no inner ripple
+                } else {
+                    // Region III: Transmitted wave
+                    amplitudeEnvelope = Math.exp(-Math.pow(x - centerPos, 2) / (2 * Math.pow(packetSpread, 2))); // resumes moving center
+                    oscillationVal = Math.cos(0.5 * x - simulationT * 0.1); 
+                    amplitudeEnvelope *= Math.sqrt(T_prob); // scaled by √T probability
+                }
+            } else {
+                // Classic Passing (E > V0) - Dynamic oscillation changes momentum
+                oscillationVal = Math.cos(0.5 * x - simulationT * 0.1);
+            }
+
+            let yVal = 300 - (amplitudeEnvelope * oscillationVal * 120);
+            let yEnvTop = 300 - (amplitudeEnvelope * 120); // Prob envelope top
+            let yEnvBottom = 300 + (amplitudeEnvelope * 120); // Prob envelope bottom
+
+            if (x === 0) {
+                ctx.moveTo(x, yEnvTop); // Envelope starts
+            } else {
+                ctx.lineTo(x, yEnvTop);
+            }
+        }
+        ctx.closePath();
+        ctx.fill(); // Fill Probability Glow
+
+        // Draw The Actual Wave (Cyan)
+        ctx.beginPath();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#00FFFF";
+        // (Repeat inner loop logic to draw actual rippling line, simplified)
+        for (let x = 0; x < canvas.width; x++) {
+            let centerPos = 200 + simulationT;
+            let amplitudeEnvelope = Math.exp(-Math.pow(x - centerPos, 2) / (2 * Math.pow(packetSpread, 2)));
+            let oscillationVal = Math.cos(0.5 * x - simulationT * 0.1); 
+            if (E_val < V0_val && x >= bStart && x <= bEnd) oscillationVal = 1; // Pure decay inside
+            if (E_val < V0_val && x > bEnd) amplitudeEnvelope *= Math.sqrt(T_prob); // scaled transmission
+            let yVal = 300 - (amplitudeEnvelope * oscillationVal * 120);
+            if (x === 0) ctx.moveTo(x, yVal); else ctx.lineTo(x, yVal);
+        }
+        ctx.stroke();
+    }
+
+    function animate() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        let bStart = 400 - (L_val * 100);
+        let bEnd = 400 + (L_val * 100);
+
+        // Draw Energy (Cyan Dash) - Click and Drag
+        let eY = 400 - (E_val * 200);
+        ctx.strokeStyle = hoverState === 'energy' ? "#fff" : "rgba(102, 252, 241, 0.7)";
+        ctx.setLineDash([5, 5]); ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(0, eY); ctx.lineTo(1000, eY); ctx.stroke();
+        ctx.setLineDash([]); ctx.fillStyle = "#00FFFF"; ctx.font = "bold 14px 'Segoe UI'"; ctx.fillText(`Energy Level (E) = ${E_val.toFixed(2)} eV`, 10, eY - 10);
+
+        // Draw Barrier (Red, transparent inside) - Click and Drag top and sides
+        let vY = 400 - (V0_val * 200);
+        ctx.fillStyle = "rgba(233, 69, 96, 0.15)"; ctx.fillRect(bStart, vY, L_val * 200, 400 - vY);
+        ctx.strokeStyle = (hoverState === 'height' || hoverState === 'width_left' || hoverState === 'width_right') ? "#fff" : "#e94560";
+        ctx.lineWidth = (hoverState === 'height' || hoverState === 'width_left' || hoverState === 'width_right') ? 4 : 2;
+        ctx.strokeRect(bStart, vY, L_val * 200, 400 - vY);
+        ctx.fillStyle = "#e94560"; ctx.fillText(`Barrier Potential (V₀) = ${V0_val.toFixed(2)} eV`, bStart + 10, vY - 10);
+        ctx.fillStyle = "#fff"; ctx.fillText("0", bStart - 10, 415); ctx.fillText("a", bEnd + 5, 415); // Axis Labels
+
+        // Base Line
+        ctx.strokeStyle = "#444"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, 400); ctx.lineTo(1000, 400); ctx.stroke();
+
+        // Wave Dynamics - SLOW Unified Flow
+        if (isPacketRunning) {
+            simulationTime += 1.5; // Packet center position logic
+            if (simulationTime > 750) isPacketRunning = false; // reset after full run
+            drawUnifiedPacket(simulationTime);
+        }
+
+        requestAnimationFrame(animate);
+    }
+    
+    syncUI();
+    animate();
+</script>
+</body>
+</html>
